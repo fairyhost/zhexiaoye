@@ -1,0 +1,16 @@
+{
+  "name": "zhexiaoye",
+  "productName": "折小页",
+  "version": "0.1.0",
+  "description": "折小页 —— 折页的轻量化 Tauri 重构版（任务清单+甘特图+桌面挂件）",
+  "author": "fairyhost",
+  "license": "MIT",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

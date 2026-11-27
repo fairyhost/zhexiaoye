@@ -1,0 +1,16 @@
+# ===== 依赖与构建产物 =====
+node_modules/
+src-tauri/target/
+
+# ===== Tauri 生成物 =====
+src-tauri/gen/
+
+# ===== 构建日志 / 临时文件 =====
+*.log
+
+# ===== 系统与编辑器 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
