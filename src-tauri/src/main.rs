@@ -1997,37 +1997,40 @@ fn main() {
             });
             Ok(())
         })
-        .on_menu_event(|app, event| {
-            let id = event.id.as_ref().to_string();
-            match id.as_str() {
-                "show-memo" | "ctx-open-memo" => toggle_memo(app),
-                "ctx-open-gantt" => toggle_gantt(app),
-                "ctx-peek-hover" => set_peek_mode(app, "hover"),
-                "ctx-peek-pinned" => set_peek_mode(app, "pinned"),
-                "ctx-undock" => undock(app),
-                "ctx-autostart" => {
+            .on_menu_event(|app, event| {
+                let id = event.id.as_ref().to_string();
+                if id == "quit" || id == "ctx-quit" {
+                    app.exit(0);
+                    return;
+                }
+                // 菜单回调运行在 TrackPopupMenu 模态循环内，同步调用窗口 API
+                // （set_size / set_position / show 等）会与 WebView2 死锁——Windows 上
+                // 的已知问题（Tauri 文档明确警告 set_size "deadlocks when used in a
+                // synchronous command or event handlers"，tauri#3110）。统一转后台
+                // 线程执行，阻塞式对话框（导入）也一并隔离在外
+                let h = app.clone();
+                std::thread::spawn(move || match id.as_str() {
+                    "show-memo" | "ctx-open-memo" => toggle_memo(&h),
+                    "ctx-open-gantt" => toggle_gantt(&h),
+                    "ctx-peek-hover" => set_peek_mode(&h, "hover"),
+                    "ctx-peek-pinned" => set_peek_mode(&h, "pinned"),
+                    "ctx-undock" => undock(&h),
                     // checkbox 点击后系统已翻转视觉态，读实际状态取反写回
-                    set_autostart(app, !get_autostart(app));
-                }
-                // 对话框是阻塞调用，不能在主线程（菜单/托盘回调）里跑，开后台线程执行
-                "ctx-export" => {
-                    let h = app.clone();
-                    std::thread::spawn(move || export_data(&h));
-                }
-                "ctx-import" => {
-                    let h = app.clone();
-                    std::thread::spawn(move || import_data(&h));
-                }
-                "ctx-change-loc" => change_data_location(app),
-                "ctx-reset-loc" => reset_data_location_flow(app),
-                "quit" | "ctx-quit" => app.exit(0),
-                _ => {
-                    if let Some(h) = id.strip_prefix("ctx-size-").and_then(|s| s.parse::<f64>().ok()) {
-                        set_widget_height(app, h);
+                    "ctx-autostart" => set_autostart(&h, !get_autostart(&h)),
+                    "ctx-export" => export_data(&h),
+                    "ctx-import" => import_data(&h),
+                    "ctx-change-loc" => change_data_location(&h),
+                    "ctx-reset-loc" => reset_data_location_flow(&h),
+                    _ => {
+                        if let Some(size) = id
+                            .strip_prefix("ctx-size-")
+                            .and_then(|s| s.parse::<f64>().ok())
+                        {
+                            set_widget_height(&h, size);
+                        }
                     }
-                }
-            }
-        })
+                });
+            })
         .invoke_handler(tauri::generate_handler![
             memo_get_state,
             memo_add_task,
