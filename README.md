@@ -38,7 +38,7 @@ npm run dev        # 开发模式（热重载）
 npm run build      # 打包 NSIS 安装包（src-tauri/target/release/bundle/nsis/）
 ```
 
-前提：Rust stable 工具链（rustup）、Node 18+、Windows 10/11（WebView2 随系统自带）。
+前提：Rust stable 工具链（rustup）、Node 18+、Windows 10/11（WebView2 随系统自带）。完整环境搭建步骤（含 Build Tools、NSIS 预置与国内镜像配置）见 [SETUP.md](./SETUP.md)。
 
 ## 目录结构
 
