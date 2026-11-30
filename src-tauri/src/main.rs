@@ -7,6 +7,7 @@
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri_plugin_notification::NotificationExt;
@@ -100,6 +101,9 @@ struct AppState {
     ask: Mutex<Option<AskPending>>,
     // 甘特窗创建时间戳(ms)；0=页面已 ready 并显示。用于防创建竞态期间的重复触发
     gantt_born: Mutex<u64>,
+    // 挂件首帧是否已亮出：页面(CSS/JS/停靠态)就绪前窗口保持隐藏，
+    // 否则 WebView2 会把"样式生效前"的白底首帧定格下来（开机自启时可见）
+    widget_shown: AtomicBool,
 }
 
 // 进行中的 ask 确认：ask_ready 重发 payload 用（窗口刚建好时 emit 会丢），tx 回传结果
@@ -1741,10 +1745,29 @@ async fn widget_peek(app: AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+// 挂件首帧亮出（只生效一次）：页面加载完成、停靠状态已下发后才显示。
+// 开机自启时窗口若创建即可见，WebView2 会先画一帧"CSS 还没到"的原始 HTML
+// （白底 + 布兜底字 + 贴图撑出的滚动条），这一帧会一直定格在屏幕上。
+fn reveal_widget(app: &AppHandle) {
+    let state: State<AppState> = app.state();
+    if state.widget_shown.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("widget") {
+        let _ = w.show();
+    }
+}
+
 // 页面加载完成后主动拉取当前停靠状态（onDockState 注册后立即调用）
 #[tauri::command]
 async fn widget_ready(app: AppHandle) -> Result<(), String> {
     send_dock_state(&app);
+    // 样式类/贴图尺寸靠事件异步落地，等一帧再显示，避免露出未套 .docked 的过渡帧
+    let h = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        reveal_widget(&h);
+    });
     Ok(())
 }
 
@@ -1830,7 +1853,15 @@ fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
             .always_on_top(true)
             .skip_taskbar(true)
             .maximizable(false)
-            .minimizable(false);
+            .minimizable(false)
+            // 启动即隐藏，等 widget_ready（CSS/JS/停靠态就绪）再亮出：
+            // 否则会定格一帧未套样式的白底（开机自启、登录瞬间尤其明显）
+            .visible(false)
+            // 关闭 Chromium 的原生遮挡追踪：透明小窗在登录瞬间被判定遮挡后不再重绘，
+            // 首帧错误画面会一直留在屏幕上（已知的 WebView2 白屏/画面卡死诱因）
+            .additional_browser_args(
+                "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+            );
     builder.build()?;
     place_widget_initially(app);
     Ok(())
@@ -1893,9 +1924,31 @@ fn main() {
                 }),
                 ask: Mutex::new(None),
                 gantt_born: Mutex::new(0),
+                widget_shown: AtomicBool::new(false),
             });
 
             create_widget_window(app.handle())?;
+
+            // 启动兜底：挂件窗口初始隐藏，靠页面 widget_ready 亮出。若登录瞬间资源加载
+            // 失败（拿到 HTML 却没拿到 CSS/JS），5s 后重载一次；再等最多 6s，期间就绪就由
+            // widget_ready 正常亮出，始终不就绪也强制显示——宁可样式不对也不能让挂件"隐身"
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(5000));
+                if handle.state::<AppState>().widget_shown.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Some(w) = handle.get_webview_window("widget") {
+                    let _ = w.eval("location.reload()");
+                }
+                for _ in 0..12 {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    if handle.state::<AppState>().widget_shown.load(Ordering::SeqCst) {
+                        return;
+                    }
+                }
+                reveal_widget(&handle);
+            });
 
             // 托盘：显示清单 / 导出导入 / 解除停靠（停靠时兜底）/ 退出（事件统一走全局 on_menu_event）
             let show = MenuItem::with_id(app, "show-memo", "显示清单", true, None::<&str>)?;

@@ -2,6 +2,14 @@
 <html>
 <head>
   <meta charset="utf-8">
+  <style>
+    /* 关键内联样式：万一外部样式表没跟上（冷启动/登录瞬间的加载竞态），
+       也不至于裸渲染成"白底 + 布兜底字 + 滚动条"的白条。
+       外部 widget.css 优先级更高，正常加载时这里的值会被覆盖。 */
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+    #fallback { display: none; }
+    #static-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  </style>
   <link rel="stylesheet" href="widget.css">
   <title>折页</title>
 </head>
