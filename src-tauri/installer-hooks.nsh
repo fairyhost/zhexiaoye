@@ -17,7 +17,10 @@ Var ZxyCustomDataDir ; 自定义数据目录（PREUNINSTALL 读指针得到，�
   MessageBox MB_YESNO|MB_ICONQUESTION "安装完成。是否让折小页开机自动启动？$\n$\n(选[是]写入当前用户启动项，可随时在挂件右键菜单中取消)" IDYES autostart_yes
     Goto autostart_done
   autostart_yes:
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "折小页" "$INSTDIR\折小页.exe"
+    ; 必须用模板提供的 ${MAINBINARYNAME}（= Cargo 包名 zhexiaoye）。
+    ; 早期这里写死 "$INSTDIR\折小页.exe"，与实际产物名不符，装完自启项指向不存在的文件，
+    ; 重启后静默失效——表现为"勾选了开机启动但开机没起来"。
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "折小页" "$INSTDIR\${MAINBINARYNAME}.exe"
   autostart_done:
 !macroend
 
