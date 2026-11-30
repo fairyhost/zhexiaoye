@@ -1856,12 +1856,12 @@ fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
             .minimizable(false)
             // 启动即隐藏，等 widget_ready（CSS/JS/停靠态就绪）再亮出：
             // 否则会定格一帧未套样式的白底（开机自启、登录瞬间尤其明显）
-            .visible(false)
-            // 关闭 Chromium 的原生遮挡追踪：透明小窗在登录瞬间被判定遮挡后不再重绘，
-            // 首帧错误画面会一直留在屏幕上（已知的 WebView2 白屏/画面卡死诱因）
-            .additional_browser_args(
-                "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI,msSmartScreenProtection",
-            );
+            //
+            // 注意：这里不要再加 additional_browser_args。它会让该 webview 用一套
+            // 独立的 WebView2 环境参数，而清单/甘特/ask 窗用的是默认参数——同一
+            // user-data 目录下参数不一致时，后建的窗口会创建失败（表现为点了没反应、
+            // 窗口根本没建出来，且错误被 `let _ =` 吞掉）
+            .visible(false);
     builder.build()?;
     place_widget_initially(app);
     Ok(())
