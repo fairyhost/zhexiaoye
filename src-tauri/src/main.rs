@@ -508,6 +508,14 @@ fn get_autostart(app: &AppHandle) -> bool {
 
 fn set_autostart(app: &AppHandle, on: bool) {
     use tauri_plugin_autostart::ManagerExt;
+    // 调试版不写开机启动：debug 构建是 console 子系统，注册进去以后每次开机都会
+    // 多挂一个黑框控制台（Windows Terminal 里一个空白标签），关掉它等于杀掉应用。
+    if on && cfg!(debug_assertions) {
+        if let Some(w) = app.get_webview_window("widget") {
+            let _ = w.emit("widget:bubble", json!({ "text": "调试版不写开机启动，请用安装版" }));
+        }
+        return;
+    }
     let al = app.autolaunch();
     let r = if on { al.enable() } else { al.disable() };
     if let Err(e) = r {
